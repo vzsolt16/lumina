@@ -28,3 +28,21 @@ variable "common_tags" {
   default     = {}
 }
 
+variable "vpc_cidr" {
+  description = "IPv4 CIDR block for the dev VPC."
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "availability_zone_count" {
+  description = "Number of Availability Zones to use for dev networking."
+  type        = number
+  default     = 2
+}
+
+variable "nat_gateway_mode" {
+  description = "NAT Gateway topology: one shared gateway or one per Availability Zone."
+  type        = string
+  default     = "single"
+}
+
