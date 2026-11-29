@@ -173,3 +173,33 @@ output "eks_ebs_csi_pod_identity_association_id" {
   value       = module.eks.ebs_csi_pod_identity_association_id
 }
 
+output "bastion_instance_id" {
+  description = "ID of the EKS administrative bastion instance."
+  value       = module.bastion.instance_id
+}
+
+output "bastion_private_ip" {
+  description = "Private IPv4 address of the bastion."
+  value       = module.bastion.private_ip
+}
+
+output "bastion_public_ip" {
+  description = "Public IPv4 address of the bastion."
+  value       = module.bastion.public_ip
+}
+
+output "bastion_security_group_id" {
+  description = "Security group ID attached to the bastion."
+  value       = module.bastion.security_group_id
+}
+
+output "bastion_iam_role_arn" {
+  description = "IAM role ARN assumed by the bastion instance profile."
+  value       = module.bastion.iam_role_arn
+}
+
+output "eks_bastion_access_entry_principal_arn" {
+  description = "IAM role ARN registered in the EKS bastion access entry."
+  value       = aws_eks_access_entry.bastion.principal_arn
+}
+

@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+if rpm -q awscli >/dev/null 2>&1; then
+  dnf remove -y awscli
+fi
+dnf install -y curl unzip
+
+curl -fsSLo /tmp/awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+unzip -q /tmp/awscliv2.zip -d /tmp
+/tmp/aws/install
+rm -rf /tmp/aws /tmp/awscliv2.zip
+
+KUBECTL_VERSION="$(curl -fsSL https://dl.k8s.io/release/stable-${kubernetes_version}.txt)"
+curl -fsSLo /tmp/kubectl "https://dl.k8s.io/release/$${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl
+rm -f /tmp/kubectl
+
+cat >/etc/profile.d/lumina-aws-region.sh <<'EOF'
+export AWS_DEFAULT_REGION="${aws_region}"
+EOF
+chmod 0644 /etc/profile.d/lumina-aws-region.sh

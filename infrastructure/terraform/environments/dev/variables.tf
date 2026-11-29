@@ -171,3 +171,33 @@ variable "eks_node_disk_size" {
   default     = 30
 }
 
+variable "bastion_instance_type" {
+  description = "EC2 instance type for the EKS administrative bastion."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "bastion_root_disk_size_gib" {
+  description = "Encrypted root disk size for the EKS administrative bastion."
+  type        = number
+  default     = 20
+}
+
+variable "bastion_enable_ssh" {
+  description = "Allow optional SSH access to the bastion. Session Manager is the default connection method."
+  type        = bool
+  default     = false
+}
+
+variable "bastion_ssh_allowed_cidrs" {
+  description = "Explicit trusted IPv4 CIDRs allowed to SSH when bastion_enable_ssh is true."
+  type        = set(string)
+  default     = []
+}
+
+variable "bastion_ssh_key_name" {
+  description = "Existing EC2 key pair name required only when SSH is enabled."
+  type        = string
+  default     = null
+}
+

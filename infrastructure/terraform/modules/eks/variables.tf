@@ -28,6 +28,11 @@ variable "ebs_csi_role_arn" {
   type        = string
 }
 
+variable "bastion_security_group_id" {
+  description = "Security group permitted to reach the private Kubernetes API over HTTPS."
+  type        = string
+}
+
 variable "authentication_mode" {
   description = "EKS authentication mode. API_AND_CONFIG_MAP supports access entries and aws-auth during migration."
   type        = string

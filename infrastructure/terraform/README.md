@@ -10,6 +10,7 @@ This directory contains an isolated bootstrap stack, environment configurations,
 - `modules/ecr/`: separate immutable image repositories and lifecycle policies for the backend and frontend.
 - `modules/iam/`: EKS cluster, managed node, VPC CNI, and EBS CSI IAM role foundations.
 - `modules/eks/`: EKS cluster, managed EC2 node group, and EKS managed add-ons.
+- `modules/bastion/`: optional-tools EC2 administration host, Session Manager IAM role, and restricted network rules.
 - Future modules: storage (not implemented).
 
 Terraform requires version 1.10 or later for native S3 lockfiles. The AWS provider is constrained to major version 6. Resources use the `project-environment-suffix` naming prefix where appropriate and receive common tags through provider default tags.
@@ -133,6 +134,18 @@ Control plane API, audit, and authenticator logs are enabled with 14-day CloudWa
 The managed node group starts at 2 on-demand `t3.medium` nodes, can scale between 1 and 2 nodes, and uses 30 GiB root disks. This is a modest starting point across the two private subnet AZs; no cluster autoscaler, Spot capacity, extra node groups, or custom launch templates are configured. The node disk stores the worker OS and container data; the future EBS CSI/storage milestone will supply separate persistent volumes for SQLite and Qdrant.
 
 Creating this configuration later will incur EKS control-plane, EC2 node, EBS, NAT Gateway, and CloudWatch Logs charges. EKS managed nodes use EC2 instances under the hood, but no standalone EC2 resources are declared here. Review regional prices and expected runtime before approval.
+
+## EKS administrative bastion
+
+The dev environment includes one small Amazon Linux 2023 bastion in the first existing public subnet, with a public IPv4 address and an encrypted gp3 root disk. The AMI is looked up from AWS's public SSM parameter for the latest recommended AL2023 x86_64 image in the selected region. Bootstrap installs AWS CLI v2 and the latest kubectl patch release matching the configured EKS Kubernetes minor version. The instance is an administration host only; it is not an EKS worker and runs no application workload. [Amazon Linux public AMI parameters](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html)
+
+Use Systems Manager Session Manager by default. The instance profile trusts EC2 and has `AmazonSSMManagedInstanceCore`; AWS CLI reads temporary credentials from that role, with no static keys. The bastion security group has no inbound rule by default and permits outbound HTTPS for the private EKS API and Systems Manager through the public subnet's Internet Gateway. The EKS cluster security group has a single additional HTTPS ingress rule sourced from the bastion security group. The cluster API remains private. To connect, use an authorized operator session to start a Session Manager session for the `bastion_instance_id` output, then run `aws eks update-kubeconfig --name <eks_cluster_name> --region <aws_region>` and `kubectl` on the host.
+
+Network access and Kubernetes authorization are separate. The security-group rule and VPC route let the host reach the private API. The bastion's EC2 IAM role authenticates the request; its EKS access entry and cluster-scoped `AmazonEKSClusterAdminPolicy` grant Kubernetes administrator permissions. The access entry is created only for this dedicated bastion role. A separate narrowly scoped IAM policy grants `eks:DescribeCluster` for this cluster so `aws eks update-kubeconfig` can retrieve the API endpoint and certificate data. These Kubernetes administrator permissions are intentionally powerful and are not attached to the Terraform operator or arbitrary principals. [EKS access policies](https://docs.aws.amazon.com/eks/latest/userguide/access-policy-permissions.html)
+
+SSH is disabled by default. To enable it, set `bastion_enable_ssh = true`, provide explicit trusted IPv4 CIDRs in `bastion_ssh_allowed_cidrs`, and set `bastion_ssh_key_name` to an already existing EC2 key pair. This Terraform configuration does not create key pairs. Session Manager remains available.
+
+The bastion incurs EC2 instance runtime charges, encrypted root-volume storage, internet data transfer, and a public IPv4 address charge while it runs. AWS currently lists public IPv4 addresses at **$0.005/hour** (about **$3.65 per 730-hour month**); the `t3.small` instance and gp3 disk are additional regional charges. Stop the instance when it is not needed to reduce compute costs; the public IPv4 address charge applies while assigned, and the EBS root disk continues to incur storage charges. Check the regional pricing calculator before provisioning. [Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/), [EC2 T3 pricing](https://aws.amazon.com/ec2/instance-types/t3/)
 
 ## Format and validate
 
