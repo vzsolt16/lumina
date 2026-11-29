@@ -258,6 +258,27 @@ The Gemini API key is injected into the backend container only. Ollama is not
 started by the current Compose configuration because the active backend
 provider is Gemini.
 
+## AWS deployment status
+
+The AWS EKS infrastructure and Kubernetes manifests are prepared for a future
+deployment under [`infrastructure/`](infrastructure/). **Lumina has not been
+deployed or tested in AWS or against a live Kubernetes cluster.**
+
+The configuration has only been locally validated: Terraform formatting and
+configuration validation passed, Kubernetes YAML parsing and static workload
+reference checks passed, and `git diff --check` passed. Kubernetes schema
+validation with `kubeconform` was not run because it is not installed in the
+local environment. These checks do not confirm that a live deployment will
+succeed.
+
+Before deployment, the backend and frontend need pushed immutable ECR image
+tags, production JWT and Gemini secrets need secure delivery, and the real
+hostname and validated ACM certificate need to be configured. Review worker
+capacity and AWS Load Balancer Controller compatibility with the selected EKS
+version as part of the deployment plan. See the [deployment runbook](infrastructure/DEPLOYMENT.md)
+for the ordered procedure, verification commands, and cost notes. No deployment
+commands in that runbook have been executed.
+
 ### Production configuration
 
 Compose runs the API in `Production` mode and serves the frontend and API from
