@@ -8,8 +8,8 @@ This directory contains an isolated bootstrap stack, environment configurations,
 - `environments/dev/`: dev root configuration, prepared to use S3 state with native S3 lockfiles.
 - `modules/networking/`: reusable VPC, subnet, routing, internet gateway, and NAT gateway resources.
 - `modules/ecr/`: separate immutable image repositories and lifecycle policies for the backend and frontend.
-- `modules/iam/`: EKS cluster, managed node, and VPC CNI IAM role foundations.
-- `modules/eks/`: EKS cluster and managed EC2 node group using the networking and IAM outputs.
+- `modules/iam/`: EKS cluster, managed node, VPC CNI, and EBS CSI IAM role foundations.
+- `modules/eks/`: EKS cluster, managed EC2 node group, and EKS managed add-ons.
 - Future modules: storage (not implemented).
 
 Terraform requires version 1.10 or later for native S3 lockfiles. The AWS provider is constrained to major version 6. Resources use the `project-environment-suffix` naming prefix where appropriate and receive common tags through provider default tags.
@@ -117,6 +117,16 @@ The Kubernetes API private endpoint is always enabled. Public endpoint access de
 The cluster uses `API_AND_CONFIG_MAP` authentication by default, allowing EKS access entries alongside existing `aws-auth` mappings during migration. No access entry or administrator policy is created for an arbitrary principal. Before operating the cluster, add an access entry for an approved IAM role, such as a future bastion role, and associate an EKS access policy or Kubernetes groups as appropriate. Access entries establish identity and may grant AWS-managed EKS access policies; Kubernetes RBAC bindings are still needed when using Kubernetes groups. A future bastion host will need both a VPC network path to the private API and an access entry (plus suitable permissions). The authentication mode is configurable through `eks_authentication_mode`.
 
 The Pod Identity Agent and VPC CNI are EKS managed add-ons. Their versions default to the latest versions compatible with the configured Kubernetes version and can be pinned with `eks_pod_identity_agent_addon_version` and `eks_vpc_cni_addon_version`. The Pod Identity Agent is installed before the `aws-node` association; the VPC CNI add-on depends on that association. The CNI add-on needs no custom configuration for this setup: its existing role is supplied through Pod Identity.
+
+### EBS CSI driver and future persistent storage
+
+The Amazon EBS CSI driver lets Kubernetes dynamically provision and attach EBS volumes for PersistentVolumeClaims. It is installed only as the EKS managed add-on `aws-ebs-csi-driver`; its version defaults to the latest compatible with the configured Kubernetes version, with optional pinning through `eks_ebs_csi_addon_version`. The existing Pod Identity Agent is reused. Terraform creates a dedicated IAM role restricted to `kube-system/ebs-csi-controller-sa`, attaches `AmazonEBSCSIDriverPolicyV2`, creates that service account's Pod Identity association, and orders the add-on after the association and IAM module. No driver is installed through Helm or another mechanism.
+
+`AmazonEBSCSIDriverPolicyV2` is selected over the older broad `AmazonEBSCSIDriverPolicy` because its permissions limit EBS volume and snapshot operations to resources tagged `ebs.csi.aws.com/cluster: true` (and supported in-tree migrated volumes). The driver applies the cluster tag to volumes it creates dynamically, which fits the planned PVC workflow. If we later import externally created volumes or snapshots, they need the tag the policy expects. No customer-managed KMS key is planned, so no custom KMS permissions are attached. [EBS CSI IAM recommendations](https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html), [Policy V2 reference](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonEBSCSIDriverPolicyV2.html)
+
+For Phase 3, use separate dynamically provisioned EBS gp3 PVCs for SQLite data and Qdrant data, with encryption enabled and a StorageClass using `WaitForFirstConsumer`. That binding mode waits for Kubernetes to schedule a pod before choosing the volume's Availability Zone. EBS volumes are AZ-specific: a volume can attach to an EC2 instance in its own AZ and cannot be freely mounted by a pod on a node in another AZ. Keeping backend replicas at one is important while SQLite uses a single database file; EBS does not make that file safe for concurrent multi-replica access. Qdrant will use its own PVC and persistence path. No StorageClass, PVC, EBS volume, or snapshot is created in this milestone.
+
+EBS volumes incur storage charges once provisioned, including when the application is idle; gp3 also has its own capacity and any provisioned performance charges. The driver add-on and IAM role alone do not create volumes or incur EBS volume storage charges. Check current regional EBS pricing before deploying Phase 3 storage. [EBS volume types and pricing](https://aws.amazon.com/ebs/pricing/)
 
 Control plane API, audit, and authenticator logs are enabled with 14-day CloudWatch retention. Controller-manager and scheduler logs are omitted by default to limit ingestion and storage. The enabled categories and retention are configurable.
 

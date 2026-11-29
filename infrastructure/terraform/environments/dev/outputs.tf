@@ -88,6 +88,11 @@ output "vpc_cni_role_arn" {
   value       = module.iam.vpc_cni_role_arn
 }
 
+output "ebs_csi_role_arn" {
+  description = "IAM role ARN for the EBS CSI controller Pod Identity association."
+  value       = module.iam.ebs_csi_role_arn
+}
+
 output "eks_cluster_name" {
   description = "Name of the dev EKS cluster."
   value       = module.eks.cluster_name
@@ -151,5 +156,20 @@ output "eks_vpc_cni_addon_version" {
 output "eks_vpc_cni_pod_identity_association_id" {
   description = "Pod Identity association ID for kube-system/aws-node."
   value       = module.eks.vpc_cni_pod_identity_association_id
+}
+
+output "eks_ebs_csi_addon_name" {
+  description = "Amazon EBS CSI managed add-on name."
+  value       = module.eks.ebs_csi_addon_name
+}
+
+output "eks_ebs_csi_addon_version" {
+  description = "Amazon EBS CSI managed add-on version."
+  value       = module.eks.ebs_csi_addon_version
+}
+
+output "eks_ebs_csi_pod_identity_association_id" {
+  description = "Pod Identity association ID for kube-system/ebs-csi-controller-sa."
+  value       = module.eks.ebs_csi_pod_identity_association_id
 }
 

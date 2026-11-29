@@ -6,6 +6,7 @@ locals {
     worker  = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy"
     ecr     = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
     cni     = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonEKS_CNI_Policy"
+    ebs_csi = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonEBSCSIDriverPolicyV2"
   }
 }
 
@@ -97,4 +98,39 @@ resource "aws_iam_role" "vpc_cni" {
 resource "aws_iam_role_policy_attachment" "vpc_cni" {
   role       = aws_iam_role.vpc_cni.name
   policy_arn = local.managed_policy_arns.cni
+}
+
+resource "aws_iam_role" "ebs_csi" {
+  name        = "${var.name_prefix}-eks-ebs-csi-role"
+  description = "EKS Pod Identity role for the Amazon EBS CSI controller in ${var.name_prefix}."
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "pods.eks.amazonaws.com"
+      }
+      Action = [
+        "sts:AssumeRole",
+        "sts:TagSession"
+      ]
+      Condition = {
+        StringEquals = {
+          "aws:RequestTag/kubernetes-namespace"       = "kube-system"
+          "aws:RequestTag/kubernetes-service-account" = "ebs-csi-controller-sa"
+        }
+      }
+    }]
+  })
+
+  tags = merge(var.common_tags, {
+    Name      = "${var.name_prefix}-eks-ebs-csi-role"
+    Component = "ebs-csi"
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = local.managed_policy_arns.ebs_csi
 }

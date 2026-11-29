@@ -6,12 +6,14 @@ module "eks" {
   cluster_role_arn   = module.iam.eks_cluster_role_arn
   node_role_arn      = module.iam.eks_node_role_arn
   vpc_cni_role_arn   = module.iam.vpc_cni_role_arn
+  ebs_csi_role_arn   = module.iam.ebs_csi_role_arn
   private_subnet_ids = module.networking.private_subnet_ids
 
   kubernetes_version               = var.eks_kubernetes_version
   authentication_mode              = var.eks_authentication_mode
   pod_identity_agent_addon_version = var.eks_pod_identity_agent_addon_version
   vpc_cni_addon_version            = var.eks_vpc_cni_addon_version
+  ebs_csi_addon_version            = var.eks_ebs_csi_addon_version
   upgrade_support_type             = var.eks_upgrade_support_type
   endpoint_public_access           = var.eks_endpoint_public_access
   endpoint_public_access_cidrs     = var.eks_endpoint_public_access_cidrs

@@ -100,6 +100,12 @@ variable "eks_vpc_cni_addon_version" {
   default     = null
 }
 
+variable "eks_ebs_csi_addon_version" {
+  description = "Optional pinned compatible EBS CSI add-on version; null selects the latest version for the configured Kubernetes version."
+  type        = string
+  default     = null
+}
+
 variable "eks_upgrade_support_type" {
   description = "EKS version support policy; STANDARD avoids extended support fees but permits automatic upgrade after standard support."
   type        = string

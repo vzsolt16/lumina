@@ -62,3 +62,18 @@ output "vpc_cni_pod_identity_association_id" {
   description = "EKS Pod Identity association ID for kube-system/aws-node."
   value       = aws_eks_pod_identity_association.vpc_cni.association_id
 }
+
+output "ebs_csi_addon_name" {
+  description = "Amazon EBS CSI managed add-on name."
+  value       = aws_eks_addon.ebs_csi.addon_name
+}
+
+output "ebs_csi_addon_version" {
+  description = "Amazon EBS CSI managed add-on version."
+  value       = aws_eks_addon.ebs_csi.addon_version
+}
+
+output "ebs_csi_pod_identity_association_id" {
+  description = "EKS Pod Identity association ID for kube-system/ebs-csi-controller-sa."
+  value       = aws_eks_pod_identity_association.ebs_csi.association_id
+}

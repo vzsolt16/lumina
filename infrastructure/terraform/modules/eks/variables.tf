@@ -23,6 +23,11 @@ variable "vpc_cni_role_arn" {
   type        = string
 }
 
+variable "ebs_csi_role_arn" {
+  description = "Existing IAM role ARN associated with the ebs-csi-controller-sa service account through EKS Pod Identity."
+  type        = string
+}
+
 variable "authentication_mode" {
   description = "EKS authentication mode. API_AND_CONFIG_MAP supports access entries and aws-auth during migration."
   type        = string
@@ -42,6 +47,12 @@ variable "pod_identity_agent_addon_version" {
 
 variable "vpc_cni_addon_version" {
   description = "Optional pinned VPC CNI add-on version; null selects the latest compatible version."
+  type        = string
+  default     = null
+}
+
+variable "ebs_csi_addon_version" {
+  description = "Optional pinned EBS CSI add-on version; null selects the latest compatible version."
   type        = string
   default     = null
 }
