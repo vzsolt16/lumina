@@ -28,6 +28,11 @@ variable "ebs_csi_role_arn" {
   type        = string
 }
 
+variable "aws_load_balancer_controller_role_arn" {
+  description = "IAM role ARN associated with kube-system/aws-load-balancer-controller through EKS Pod Identity."
+  type        = string
+}
+
 variable "bastion_security_group_id" {
   description = "Security group permitted to reach the private Kubernetes API over HTTPS."
   type        = string

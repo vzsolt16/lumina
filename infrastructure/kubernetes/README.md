@@ -80,24 +80,17 @@ TLS terminates at the ALB. Traffic from the ALB to Nginx and from Nginx to the b
 
 ### AWS Load Balancer Controller installation
 
-The Terraform configuration already installs the EKS Pod Identity Agent and associates roles for the VPC CNI and EBS CSI driver. It does **not** define the AWS Load Balancer Controller IAM policy, IAM role, or Pod Identity association. Before controller installation, add these Terraform resources:
+Terraform installs the EKS Pod Identity Agent and creates a customer-managed copy of the official AWS Load Balancer Controller **v3.7.0** IAM policy at `terraform/modules/iam/aws-load-balancer-controller-v3.7.0-policy.json`. Its IAM role trust is constrained to `kube-system/aws-load-balancer-controller`; the dev EKS module associates that role through EKS Pod Identity. Review the policy against the selected controller release before deployment if the version changes. The Terraform IAM association must exist before installing the controller manifest.
 
-1. Add the official IAM policy for the selected controller release as a customer-managed policy (review/scoping it to this VPC and cluster where practical).
-2. Add a controller IAM role trusted by `pods.eks.amazonaws.com` for EKS Pod Identity. Constrain its trust with the `kubernetes-namespace=kube-system` and `kubernetes-service-account=aws-load-balancer-controller` request tags.
-3. Attach the policy and expose the role ARN from the IAM module.
-4. Add an EKS Pod Identity association for `kube-system/aws-load-balancer-controller` in the EKS module and wire the role ARN from the dev environment. The Pod Identity Agent is already present in Terraform.
-
-No static AWS credentials or worker-node IAM permissions should be used for this controller. The IAM policy must include the EC2/ELB permissions from the matching official release, including security-group rule management. Terraform currently has no ALB-specific security-group rules. The controller creates an ALB security group for inbound ports 80/443 and manages the target ingress rules needed for IP targets; keep node/pod ingress scoped to the controller-managed ALB security group, not public CIDRs. The public listener is intentionally open to `0.0.0.0/0`; private worker subnets have no direct inbound internet route.
+No static AWS credentials or worker-node IAM permissions should be used for this controller. The version-matched policy includes EC2/ELB permissions, including security-group rule management. The controller creates an ALB security group for inbound ports 80/443 and manages target ingress rules for IP targets; verify its rules allow only the ALB security group to reach frontend port 8080. The public listener is intentionally open to `0.0.0.0/0`; private worker subnets have no direct inbound internet route.
 
 Use the official AWS Load Balancer Controller **v3.7.0** static release manifest as a pinned starting point. It is published with CRDs/RBAC and the controller Deployment, so do not assemble a partial controller install by hand. The cluster's configured Kubernetes version is 1.37; confirm compatibility again when the EKS version is finalized and before installation. Follow the official static-manifest instructions to download the matching `v3_7_0_full.yaml`, set its `--cluster-name` argument to the Terraform EKS cluster name, and use the included `kube-system/aws-load-balancer-controller` ServiceAccount name that matches the Pod Identity association. Apply the IAM/association prerequisites first, then the full manifest. No Helm dependency is introduced. The controller must be installed in `kube-system`, outside the application namespace. [AWS LBC release manifest instructions](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/main/docs/deploy/installation.md), [EKS Pod Identity setup](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
 
-The upstream release artifacts and IAM policy are versioned; retrieve and review them during the later cluster installation, not in this workload change:
+The upstream release manifest is versioned; retrieve it during the later cluster installation. The version-matched IAM policy is already included in Terraform:
 
 ```sh
 curl -fL -o v3_7_0_full.yaml \
   https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases/download/v3.7.0/v3_7_0_full.yaml
-curl -fL -o lbc-iam-policy.json \
-  https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v3.7.0/docs/install/iam_policy.json
 # Edit --cluster-name in the downloaded manifest, then apply only after the
 # Terraform IAM role and Pod Identity association are ready.
 ```
@@ -110,7 +103,7 @@ Replace `REPLACE_WITH_ACM_CERTIFICATE_ARN` with an ACM certificate ARN and repla
 
 After the ALB is provisioned, retrieve its DNS name and create a DNS record for the hostname. In Route 53, create an **A Alias** record (and AAAA Alias if IPv6 is configured) targeting the ALB in the same account/region. With another DNS provider, create the provider's supported ALIAS/ANAME or CNAME record to the ALB DNS name; a CNAME cannot be used at a zone apex. Do not pin the ALB's changing IP addresses. No DNS automation is added.
 
-Security exposure is limited to the public ALB listeners on 80/443 and the frontend target port 8080 behind the controller-managed security-group rules. The backend, Qdrant, and Ollama Services remain ClusterIP. EKS API access and SSH are not routed through the ALB. No Terraform security-group changes are present yet; before provisioning, confirm the LBC IAM permissions let it manage the target rules and that existing EKS/node security groups do not block ALB-to-pod traffic. Do not add public 8080 rules to worker or pod security groups.
+Security exposure is limited to the public ALB listeners on 80/443 and the frontend target port 8080 behind the controller-managed security-group rules. The backend, Qdrant, and Ollama Services remain ClusterIP. EKS API access and SSH are not routed through the ALB. No ALB-specific security-group rules are declared in Terraform; before provisioning, confirm the LBC IAM permissions let it manage the target rules and that EKS/node security groups do not block ALB-to-pod traffic. Do not add public 8080 rules to worker or pod security groups.
 
 ## Deploy later
 
@@ -151,4 +144,6 @@ python -c 'import yaml, pathlib; [list(yaml.safe_load_all(p.read_text())) for p 
 
 No live cluster is needed for that syntax check. `kubectl apply --dry-run=client` can still require API discovery depending on the installed kubectl context; do not use `kubectl apply` against a live cluster for local validation.
 
-Outstanding deployment decisions: EKS and ECR must exist; backend/frontend image tags must be pushed and substituted; production JWT/Gemini secrets must be delivered securely; add the LBC IAM policy/role/Pod Identity association in Terraform; confirm controller/EKS version compatibility; provide the real hostname and validated ACM certificate; create its DNS record after ALB provisioning; and confirm node security groups allow controller-managed ALB-to-pod traffic. This phase does not add monitoring, WAF, external DNS automation, or autoscaling.
+For Kubernetes schema checks, install `kubeconform` using its official release instructions or `go install github.com/yannh/kubeconform/cmd/kubeconform@latest`, then run `kubeconform -strict -summary` for each manifest (the example Secret is syntactically valid but must not be applied). This environment did not have kubeconform or PyYAML installed; Ruby Psych parsed all manifest YAML documents offline. The central sequence and checks are in [`../DEPLOYMENT.md`](../DEPLOYMENT.md).
+
+Outstanding deployment inputs: infrastructure must be provisioned through the reviewed Terraform runbook; backend/frontend immutable image tags must be pushed and substituted; production JWT/Gemini secrets must be delivered securely; verify controller/EKS version compatibility; provide the real hostname and validated ACM certificate; create its DNS record after ALB provisioning; and confirm node security groups allow controller-managed ALB-to-pod traffic. This phase does not add monitoring, WAF, external DNS automation, or autoscaling.

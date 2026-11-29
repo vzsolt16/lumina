@@ -24,7 +24,6 @@ spec:
               until ollama list >/dev/null 2>&1; do sleep 2; done
               ollama pull embeddinggemma-2:270m
               kill "$server_pid"
-          env:
           volumeMounts:
             - name: ollama-models
               mountPath: /root/.ollama

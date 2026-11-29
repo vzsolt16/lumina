@@ -134,3 +134,46 @@ resource "aws_iam_role_policy_attachment" "ebs_csi" {
   role       = aws_iam_role.ebs_csi.name
   policy_arn = local.managed_policy_arns.ebs_csi
 }
+
+resource "aws_iam_policy" "aws_load_balancer_controller" {
+  name        = "${var.name_prefix}-aws-load-balancer-controller-v3-7-0"
+  description = "Official AWS Load Balancer Controller v3.7.0 policy."
+  policy      = file("${path.module}/aws-load-balancer-controller-v3.7.0-policy.json")
+
+  tags = merge(var.common_tags, {
+    Name      = "${var.name_prefix}-aws-load-balancer-controller-policy"
+    Component = "aws-load-balancer-controller"
+  })
+}
+
+resource "aws_iam_role" "aws_load_balancer_controller" {
+  name        = "${var.name_prefix}-aws-load-balancer-controller-role"
+  description = "EKS Pod Identity role for the AWS Load Balancer Controller."
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "pods.eks.amazonaws.com"
+      }
+      Action = ["sts:AssumeRole", "sts:TagSession"]
+      Condition = {
+        StringEquals = {
+          "aws:RequestTag/kubernetes-namespace"       = "kube-system"
+          "aws:RequestTag/kubernetes-service-account" = "aws-load-balancer-controller"
+        }
+      }
+    }]
+  })
+
+  tags = merge(var.common_tags, {
+    Name      = "${var.name_prefix}-aws-load-balancer-controller-role"
+    Component = "aws-load-balancer-controller"
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "aws_load_balancer_controller" {
+  role       = aws_iam_role.aws_load_balancer_controller.name
+  policy_arn = aws_iam_policy.aws_load_balancer_controller.arn
+}

@@ -77,3 +77,8 @@ output "ebs_csi_pod_identity_association_id" {
   description = "EKS Pod Identity association ID for kube-system/ebs-csi-controller-sa."
   value       = aws_eks_pod_identity_association.ebs_csi.association_id
 }
+
+output "aws_load_balancer_controller_pod_identity_association_id" {
+  description = "Pod Identity association ID for kube-system/aws-load-balancer-controller."
+  value       = aws_eks_pod_identity_association.aws_load_balancer_controller.association_id
+}
