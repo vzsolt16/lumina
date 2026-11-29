@@ -37,3 +37,13 @@ output "nat_gateway_ids" {
   description = "IDs of the configured NAT Gateways."
   value       = aws_nat_gateway.this[*].id
 }
+
+output "eks_auth_endpoint_id" {
+  description = "ID of the EKS Auth API interface endpoint, or null when disabled."
+  value       = var.enable_eks_auth_endpoint ? aws_vpc_endpoint.eks_auth[0].id : null
+}
+
+output "eks_auth_endpoint_security_group_id" {
+  description = "Security group ID for the EKS Auth API endpoint, or null when disabled."
+  value       = var.enable_eks_auth_endpoint ? aws_security_group.eks_auth_endpoint[0].id : null
+}

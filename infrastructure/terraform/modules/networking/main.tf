@@ -124,3 +124,39 @@ resource "aws_route_table_association" "private" {
     var.nat_gateway_mode == "single" ? 0 : count.index
   ].id
 }
+
+resource "aws_security_group" "eks_auth_endpoint" {
+  count = var.enable_eks_auth_endpoint ? 1 : 0
+
+  name_prefix = "${var.name_prefix}-eks-auth-"
+  description = "HTTPS from private EKS worker subnets to the EKS Auth API endpoint."
+  vpc_id      = aws_vpc.this.id
+  egress      = []
+
+  ingress {
+    description = "EKS Pod Identity agent HTTPS from private worker subnets"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = slice(var.private_subnet_cidrs, 0, var.availability_zone_count)
+  }
+
+  tags = merge(var.common_tags, {
+    Name = "${var.name_prefix}-eks-auth-endpoint"
+  })
+}
+
+resource "aws_vpc_endpoint" "eks_auth" {
+  count = var.enable_eks_auth_endpoint ? 1 : 0
+
+  vpc_id              = aws_vpc.this.id
+  service_name        = "com.amazonaws.${var.aws_region}.eks-auth"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = aws_subnet.private[*].id
+  security_group_ids  = [aws_security_group.eks_auth_endpoint[0].id]
+  private_dns_enabled = var.eks_auth_endpoint_private_dns_enabled
+
+  tags = merge(var.common_tags, {
+    Name = "${var.name_prefix}-eks-auth"
+  })
+}

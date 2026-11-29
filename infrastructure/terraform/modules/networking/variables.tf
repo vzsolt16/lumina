@@ -53,6 +53,23 @@ variable "nat_gateway_mode" {
   }
 }
 
+variable "aws_region" {
+  description = "AWS region used to build regional interface endpoint service names."
+  type        = string
+}
+
+variable "enable_eks_auth_endpoint" {
+  description = "Create the EKS Auth API interface endpoint required by Pod Identity agents in private subnets."
+  type        = bool
+  default     = true
+}
+
+variable "eks_auth_endpoint_private_dns_enabled" {
+  description = "Enable private DNS for the EKS Auth API interface endpoint."
+  type        = bool
+  default     = true
+}
+
 variable "common_tags" {
   description = "Common tags applied to networking resources."
   type        = map(string)
