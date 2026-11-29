@@ -7,7 +7,7 @@ data:
   ASPNETCORE_ENVIRONMENT: "Production"
   ASPNETCORE_URLS: "http://+:8080"
   # Replace/add the eventual application hostname before external access is enabled.
-  AllowedHosts: "backend;backend.lumina.svc.cluster.local;frontend;frontend.lumina.svc.cluster.local;localhost"
+  AllowedHosts: "lumina.example.com;backend;backend.lumina.svc.cluster.local;frontend;frontend.lumina.svc.cluster.local;localhost"
   ConnectionStrings__DefaultConnection: "Data Source=/app/data/lumina.db"
   Storage__LocalRootPath: "/app/data/documents"
   Rag__Telemetry__CaptureContent: "false"

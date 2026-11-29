@@ -11,7 +11,7 @@ Standard Kubernetes YAML for the `lumina` namespace. This directory does not cre
 | Backend | 1 | `backend` (ClusterIP, 8080) | `backend.lumina.svc.cluster.local:8080` | `lumina-backend-data`, mounted at `/app/data` |
 | Frontend | 1 | `frontend` (ClusterIP, 8080) | `frontend.lumina.svc.cluster.local:8080` | None |
 
-Services are internal only. There is no Ingress, LoadBalancer, or public app endpoint in this phase. The frontend image's Nginx config proxies `/api/`, `/health/`, and `/ws/` to `backend:8080`; Kubernetes DNS resolves this service name within the namespace. Existing SignalR WebSocket upgrade headers and the long read timeout are preserved. No Nginx or application source change was needed.
+The application Services remain ClusterIP. The Phase 3.3 Ingress exposes only the frontend through an internet-facing ALB; the frontend image's Nginx config proxies `/api/`, `/health/`, and `/ws/` to `backend:8080`. Kubernetes DNS resolves this service name within the namespace. SignalR WebSocket upgrade headers and the long read timeout are preserved.
 
 ## Images and ECR
 
@@ -36,7 +36,7 @@ kubectl -n lumina create secret generic lumina-app-secrets \
   --from-file=Gemini__ApiKey=/secure/path/gemini-api-key
 ```
 
-Production startup rejects `AllowedHosts: "*"`. The ConfigMap currently permits the in-cluster backend/frontend service names and localhost, which supports this internal-only phase. Add the eventual approved host name before configuring external access. Browser traffic uses the frontend and same-origin Nginx proxy; CORS allowed origins currently remain empty as in the app's default configuration.
+Production startup rejects `AllowedHosts: "*"`. The ConfigMap permits the placeholder `lumina.example.com`, the in-cluster backend/frontend service names, and localhost. Replace the placeholder with the approved hostname in both ConfigMap and Ingress before deployment. Browser traffic uses the frontend and same-origin Nginx proxy; CORS allowed origins remain empty as in the app's default configuration.
 
 ## Startup and dependencies
 
@@ -70,6 +70,48 @@ Two `t3.medium` nodes provide 4GiB RAM and 2 vCPU each before the OS, kubelet, E
 
 Probe delays and thresholds are deliberately tolerant of initial startup. If backend database migration exceeds the startup window, increase the startup probe threshold based on observed migration time.
 
+## External access: ALB and HTTPS (Phase 3.3)
+
+The traffic path is **Internet → internet-facing ALB → frontend ClusterIP Service (`frontend:8080`) → Nginx → backend ClusterIP Service (`backend:8080`)**. The ALB does not route directly to the backend. Qdrant and Ollama remain ClusterIP-only. `ingress/ingress.yaml` is a Kubernetes Ingress; the AWS Load Balancer Controller watches it and creates/configures the AWS ALB, listeners, target group, and security group. Terraform owns the VPC, subnets, EKS, IAM roles/policies, and Pod Identity association; Kubernetes owns the Ingress and controller objects. The ALB itself is created by the controller in response to the Ingress.
+
+The Ingress uses class `alb`, scheme `internet-facing`, IP targets, listener ports 80 and 443, and `ssl-redirect: "443"`. Its only route is `/` to the existing `frontend` Service on port 8080. The ALB health check uses HTTP `/` on the target traffic port and expects 200. The configured idle timeout is 3600 seconds to match Nginx's long SignalR read timeout; SignalR WebSocket upgrade headers and HTTP/1.1 proxying remain enabled in Nginx. The ALB supports WebSockets over its HTTP(S) listeners.
+
+TLS terminates at the ALB. Traffic from the ALB to Nginx and from Nginx to the backend is HTTP inside the VPC/cluster. The ALB redirects HTTP requests to HTTPS. The frontend uses relative API and hub URLs, so browser requests and WebSocket upgrades remain same-origin (HTTPS/WSS at the browser). Nginx now preserves the ALB-provided `X-Forwarded-Proto` when proxying and falls back to its received scheme for local/direct HTTP requests. The current ASP.NET app does not register forwarded-header middleware and has no scheme-dependent URL generation; do not configure backend HTTPS redirection or scheme-sensitive URL generation until the app is updated to trust and process proxy headers safely. No backend is externally routed.
+
+### AWS Load Balancer Controller installation
+
+The Terraform configuration already installs the EKS Pod Identity Agent and associates roles for the VPC CNI and EBS CSI driver. It does **not** define the AWS Load Balancer Controller IAM policy, IAM role, or Pod Identity association. Before controller installation, add these Terraform resources:
+
+1. Add the official IAM policy for the selected controller release as a customer-managed policy (review/scoping it to this VPC and cluster where practical).
+2. Add a controller IAM role trusted by `pods.eks.amazonaws.com` for EKS Pod Identity. Constrain its trust with the `kubernetes-namespace=kube-system` and `kubernetes-service-account=aws-load-balancer-controller` request tags.
+3. Attach the policy and expose the role ARN from the IAM module.
+4. Add an EKS Pod Identity association for `kube-system/aws-load-balancer-controller` in the EKS module and wire the role ARN from the dev environment. The Pod Identity Agent is already present in Terraform.
+
+No static AWS credentials or worker-node IAM permissions should be used for this controller. The IAM policy must include the EC2/ELB permissions from the matching official release, including security-group rule management. Terraform currently has no ALB-specific security-group rules. The controller creates an ALB security group for inbound ports 80/443 and manages the target ingress rules needed for IP targets; keep node/pod ingress scoped to the controller-managed ALB security group, not public CIDRs. The public listener is intentionally open to `0.0.0.0/0`; private worker subnets have no direct inbound internet route.
+
+Use the official AWS Load Balancer Controller **v3.7.0** static release manifest as a pinned starting point. It is published with CRDs/RBAC and the controller Deployment, so do not assemble a partial controller install by hand. The cluster's configured Kubernetes version is 1.37; confirm compatibility again when the EKS version is finalized and before installation. Follow the official static-manifest instructions to download the matching `v3_7_0_full.yaml`, set its `--cluster-name` argument to the Terraform EKS cluster name, and use the included `kube-system/aws-load-balancer-controller` ServiceAccount name that matches the Pod Identity association. Apply the IAM/association prerequisites first, then the full manifest. No Helm dependency is introduced. The controller must be installed in `kube-system`, outside the application namespace. [AWS LBC release manifest instructions](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/main/docs/deploy/installation.md), [EKS Pod Identity setup](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+
+The upstream release artifacts and IAM policy are versioned; retrieve and review them during the later cluster installation, not in this workload change:
+
+```sh
+curl -fL -o v3_7_0_full.yaml \
+  https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases/download/v3.7.0/v3_7_0_full.yaml
+curl -fL -o lbc-iam-policy.json \
+  https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v3.7.0/docs/install/iam_policy.json
+# Edit --cluster-name in the downloaded manifest, then apply only after the
+# Terraform IAM role and Pod Identity association are ready.
+```
+
+### Subnets, ACM, DNS, and security
+
+Terraform's public subnets have `kubernetes.io/role/elb=1` and an Internet Gateway route; the private subnets have `kubernetes.io/role/internal-elb=1` and the workers use the private subnet IDs. The public role tags allow the controller to auto-discover public subnets for an internet-facing ALB. Subnets do not currently have `kubernetes.io/cluster/<cluster-name>` tags. Modern controller releases can discover by role tag without that cluster tag, but adding the cluster ownership tag (`shared`) in Terraform is a useful explicit ownership signal; do not add it manually to AWS. The ALB requires at least two eligible public subnets in distinct Availability Zones with enough free IP addresses. [LBC subnet discovery requirements](https://kubernetes-sigs.github.io/aws-load-balancer-controller/v2.16/deploy/subnet_discovery/)
+
+Replace `REPLACE_WITH_ACM_CERTIFICATE_ARN` with an ACM certificate ARN and replace `lumina.example.com` with the real hostname. The certificate must be in the same AWS Region as the ALB, cover that hostname, and be validated before the listener can use it. This repository creates neither the certificate nor DNS records.
+
+After the ALB is provisioned, retrieve its DNS name and create a DNS record for the hostname. In Route 53, create an **A Alias** record (and AAAA Alias if IPv6 is configured) targeting the ALB in the same account/region. With another DNS provider, create the provider's supported ALIAS/ANAME or CNAME record to the ALB DNS name; a CNAME cannot be used at a zone apex. Do not pin the ALB's changing IP addresses. No DNS automation is added.
+
+Security exposure is limited to the public ALB listeners on 80/443 and the frontend target port 8080 behind the controller-managed security-group rules. The backend, Qdrant, and Ollama Services remain ClusterIP. EKS API access and SSH are not routed through the ALB. No Terraform security-group changes are present yet; before provisioning, confirm the LBC IAM permissions let it manage the target rules and that existing EKS/node security groups do not block ALB-to-pod traffic. Do not add public 8080 rules to worker or pod security groups.
+
 ## Deploy later
 
 These are example commands only; they have not been run. First make the cluster context explicit and verify it is the intended EKS cluster. Populate Secrets and replace image placeholders. Then apply foundation and workloads in dependency order:
@@ -84,6 +126,9 @@ kubectl apply -f infrastructure/kubernetes/qdrant/
 kubectl apply -f infrastructure/kubernetes/ollama/
 kubectl apply -f infrastructure/kubernetes/backend/
 kubectl apply -f infrastructure/kubernetes/frontend/
+# Install the pinned AWS Load Balancer Controller after its IAM role and
+# Pod Identity association are ready; see the controller section above.
+kubectl apply -f infrastructure/kubernetes/ingress/ingress.yaml
 ```
 
 Check rollout and endpoints after deployment:
@@ -98,7 +143,7 @@ kubectl -n lumina rollout status deployment/frontend
 
 ## Local validation and known limits
 
-Parse every YAML document offline and review selectors, ports, probes, image placeholders, and PVC references before deployment. For example:
+Parse every YAML document offline and review selectors, ports, probes, image placeholders, PVC references, Ingress annotations, and Service backend references before deployment. For example:
 
 ```sh
 python -c 'import yaml, pathlib; [list(yaml.safe_load_all(p.read_text())) for p in pathlib.Path("infrastructure/kubernetes").rglob("*.yaml")]'
@@ -106,4 +151,4 @@ python -c 'import yaml, pathlib; [list(yaml.safe_load_all(p.read_text())) for p 
 
 No live cluster is needed for that syntax check. `kubectl apply --dry-run=client` can still require API discovery depending on the installed kubectl context; do not use `kubectl apply` against a live cluster for local validation.
 
-Outstanding deployment decisions: EKS and ECR must exist; backend/frontend image tags must be pushed and substituted; production JWT/Gemini secrets must be delivered securely; the final permitted host name must be added before external access; confirm node allocatable memory and Ollama CPU performance after the cluster exists. This phase does not add ingress, external load balancing, monitoring, or autoscaling.
+Outstanding deployment decisions: EKS and ECR must exist; backend/frontend image tags must be pushed and substituted; production JWT/Gemini secrets must be delivered securely; add the LBC IAM policy/role/Pod Identity association in Terraform; confirm controller/EKS version compatibility; provide the real hostname and validated ACM certificate; create its DNS record after ALB provisioning; and confirm node security groups allow controller-managed ALB-to-pod traffic. This phase does not add monitoring, WAF, external DNS automation, or autoscaling.
