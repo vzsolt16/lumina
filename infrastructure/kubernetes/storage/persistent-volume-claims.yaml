@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lumina-backend-data
+  namespace: lumina
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: lumina-ebs-gp3
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lumina-qdrant-data
+  namespace: lumina
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: lumina-ebs-gp3
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lumina-ollama-models
+  namespace: lumina
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: lumina-ebs-gp3
+  resources:
+    requests:
+      storage: 5Gi

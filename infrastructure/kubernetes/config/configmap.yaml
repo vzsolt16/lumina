@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lumina-app-config
+  namespace: lumina
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  # Replace/add the eventual application hostname before external access is enabled.
+  AllowedHosts: "backend;backend.lumina.svc.cluster.local;frontend;frontend.lumina.svc.cluster.local;localhost"
+  ConnectionStrings__DefaultConnection: "Data Source=/app/data/lumina.db"
+  Storage__LocalRootPath: "/app/data/documents"
+  Rag__Telemetry__CaptureContent: "false"
+  Gemini__BaseUrl: "https://generativelanguage.googleapis.com"
+  Gemini__DefaultModel: "gemini-flash"
+  Gemini__TimeoutMinutes: "5"
+  Ollama__BaseUrl: "http://ollama.lumina.svc.cluster.local:11434/"
+  Ollama__EmbeddingModel: "embeddinggemma-2:270m"
+  Ollama__EmbeddingTimeoutSeconds: "120"
+  Qdrant__Collection: "lumina_document_chunks"
+  Qdrant__BaseUrl: "http://qdrant.lumina.svc.cluster.local:6333/"
+  Qdrant__TimeoutSeconds: "30"
